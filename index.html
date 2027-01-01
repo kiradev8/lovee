@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Red Heart</title>
+  <style>
+    body { margin: 0; background: #020205; overflow: hidden; cursor: pointer; }
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<script>
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+let width = canvas.width = window.innerWidth;
+let height = canvas.height = window.innerHeight;
+
+window.addEventListener("resize", () => {
+  width = canvas.width = window.innerWidth;
+  height = canvas.height = window.innerHeight;
+});
+
+const RED_SHADES = [
+  "#ef4444", "#f87171",
+  "#fca5a5", "#dc2626",
+  "#fecaca", "#b91c1c"
+];
+
+const heartParticles = [];
+for (let i = 0; i < 2000; i++) {
+  const t = Math.random() * Math.PI * 2;
+  const r = Math.pow(Math.random(), 0.35);
+  heartParticles.push({
+    hx: 16 * Math.pow(Math.sin(t), 3) * r,
+    hy: -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) * r,
+    size: Math.random() * 1.8 + 0.5,
+    color: Math.random() > 0.85 ? "#ffffff" : RED_SHADES[Math.floor(Math.random() * RED_SHADES.length)],
+    phase: Math.random() * Math.PI * 2
+  });
+}
+
+class Particle {
+  constructor(x, y, type) {
+    this.x = x; this.y = y; this.type = type;
+    this.color = RED_SHADES[Math.floor(Math.random() * RED_SHADES.length)];
+    this.size = Math.random() * 2 + 0.8;
+    if (type === "float") {
+      this.vx = (Math.random() - 0.5) * 0.5;
+      this.vy = -Math.random() * 0.7 - 0.2;
+      this.maxLife = 180 + Math.random() * 140;
+      this.life = 0;
+    } else {
+      const t = Math.random() * Math.PI * 2;
+      const speed = 0.18 + Math.random() * 0.15;
+      this.vx = 16 * Math.pow(Math.sin(t), 3) * speed;
+      this.vy = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) * speed;
+      this.maxLife = 90 + Math.random() * 40;
+      this.life = 0;
+    }
+  }
+  update() {
+    this.x += this.vx; this.y += this.vy; this.life++;
+    if (this.type === "burst") { this.vx *= 0.96; this.vy *= 0.96; }
+    else if (this.life >= this.maxLife) {
+      this.x = width / 2 + (Math.random() - 0.5) * 260;
+      this.y = height / 2 + 130; this.life = 0;
+    }
+  }
+  draw() {
+    ctx.save();
+    ctx.globalAlpha = this.type === "float" ? Math.sin((this.life / this.maxLife) * Math.PI) : Math.max(0, 1 - this.life / this.maxLife);
+    ctx.fillStyle = this.color;
+    ctx.beginPath(); ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+}
+
+const floatParticles = [], burstParticles = [], FLOAT_COUNT = 140;
+for (let i = 0; i < FLOAT_COUNT; i++) {
+  const p = new Particle(Math.random() * width, Math.random() * height, "float");
+  p.life = Math.random() * p.maxLife;
+  floatParticles.push(p);
+}
+function spawnHeartBurst(x, y) {
+  for (let i = 0; i < 140; i++) burstParticles.push(new Particle(x, y, "burst"));
+}
+window.addEventListener("pointerdown", (e) => spawnHeartBurst(e.clientX, e.clientY));
+
+let time = 0;
+function animate() {
+  ctx.fillStyle = "rgba(2, 2, 5, 0.25)";
+  ctx.fillRect(0, 0, width, height);
+  const cx = width / 2, cy = height / 2 - 20;
+  const baseScale = Math.min(width, height) / 42;
+  const scale = baseScale * (1 + Math.sin(time * 2.5) * 0.04);
+
+  // Неоновое основание снизу
+  ctx.save();
+  ctx.translate(cx, cy + 16.5 * baseScale);
+  ctx.scale(1, 0.24);
+  const grad = ctx.createRadialGradient(0, 0, 5, 0, 0, 11 * baseScale);
+  grad.addColorStop(0, "rgba(254, 202, 202, 0.95)");
+  grad.addColorStop(0.3, "rgba(239, 68, 68, 0.75)");
+  grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+  ctx.fillStyle = grad;
+  ctx.beginPath(); ctx.arc(0, 0, 11 * baseScale, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  // Объёмное сердце из частиц
+  ctx.globalCompositeOperation = "lighter";
+  for (const p of heartParticles) {
+    p.phase += 0.03;
+    ctx.fillStyle = p.color;
+    ctx.globalAlpha = 0.55 + Math.sin(p.phase) * 0.4;
+    ctx.beginPath();
+    ctx.arc(cx + p.hx * scale + Math.cos(p.phase) * 1.8, cy + p.hy * scale + Math.sin(p.phase) * 1.8, p.size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalCompositeOperation = "source-over";
+
+  floatParticles.forEach(p => { p.update(); p.draw(); });
+  for (let i = burstParticles.length - 1; i >= 0; i--) {
+    burstParticles[i].update(); burstParticles[i].draw();
+    if (burstParticles[i].life >= burstParticles[i].maxLife) burstParticles.splice(i, 1);
+  }
+  time += 0.02;
+  requestAnimationFrame(animate);
+}
+animate();
+</script>
+</body>
+</html>            
